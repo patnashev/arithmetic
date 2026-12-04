@@ -38,8 +38,6 @@ namespace arithmetic
 
         Arithmetic& arithmetic() const { return _arithmetic; }
 
-        virtual std::string to_string() const = 0;
-
         Element& operator = (int32_t a)
         {
             arithmetic().init(a, (Element&)*this);

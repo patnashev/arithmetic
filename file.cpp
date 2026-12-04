@@ -2,7 +2,6 @@
 #include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include "gwnum.h"
 #include "file.h"
 #include "md5.h"
 #include "inputnum.h"
@@ -34,7 +33,7 @@ void Writer::write(const arithmetic::Giant& value)
     write((const char*)value.data(), value.size()*sizeof(uint32_t));
 }
 
-void Writer::write(const arithmetic::SerializedGWNum& value)
+void Writer::write(const arithmetic::SerializedModel& value)
 {
     write((uint32_t)value.size());
     write((const char*)value.data(), value.size()*sizeof(uint32_t));
@@ -143,7 +142,7 @@ bool Reader::read(arithmetic::Giant& value)
     return true;
 }
 
-bool Reader::read(arithmetic::SerializedGWNum& value)
+bool Reader::read(arithmetic::SerializedModel& value)
 {
     if (_size < _pos + 4)
         return false;

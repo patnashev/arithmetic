@@ -76,19 +76,19 @@ public:
     void run(); // run() = setup() + execute() + release()
     virtual void write_state();
 
-    arithmetic::GWArithmetic& gw() { return *_gw; }
+    arithmetic::ModelArithmetic* model() { return _model; }
     TaskState* state() { return _state.get(); }
     int iterations() { return _iterations; }
     int state_update_period() { return _state_update_period; }
     bool is_last(int iteration) { return iteration + 1 - (_state ? _state->iteration() : 0) >= _state_update_period || iteration + 1 == _iterations || abort_flag() || _logging->state_save_flag(); }
     virtual double progress() { return _state ? _state->iteration()/(double)iterations() : 0.0; }
-    int ops() { return (int)(_op_count + (_gw != nullptr ? _gwstate->ops() - _op_base : 0)); }
+    int ops() { return (int)(_op_count + (_model != nullptr ? _model_state->ops() - _op_base : 0)); }
 
 protected:
-    void init(arithmetic::GWState* gwstate, File* file, TaskState* state, Logging* logging, int iterations);
+    void init(arithmetic::ModelState* model_state, File* file, TaskState* state, Logging* logging, int iterations);
     virtual void setup() = 0;
     virtual void execute() = 0;
-    virtual void reinit_gwstate() = 0;
+    virtual void reinit_model_state() = 0;
     virtual void release() = 0;
 
     void check();
@@ -121,8 +121,8 @@ protected:
 
 protected:
     bool _error_check = false;
-    arithmetic::GWState* _gwstate = nullptr;
-    arithmetic::GWArithmetic* _gw = nullptr;
+    arithmetic::ModelState* _model_state = nullptr;
+    arithmetic::ModelArithmetic* _model = nullptr;
     std::unique_ptr<TaskState> _state;
     std::unique_ptr<TaskState> _tmp_state;
     int _iterations = 0;
@@ -149,8 +149,8 @@ public:
     double timer() { return _timer; }
 
 protected:
-    void init(InputNum* input, arithmetic::GWState* gwstate, File* file, TaskState* state, Logging* logging, int iterations);
-    void reinit_gwstate() override;
+    void init(InputNum* input, arithmetic::ModelState* model_state, File* file, TaskState* state, Logging* logging, int iterations);
+    void reinit_model_state() override;
     virtual void done();
 
 protected:

@@ -1,6 +1,5 @@
 
 #include <stdlib.h>
-#include "gwnum.h"
 #include "lucas.h"
 #include "exception.h"
 
@@ -24,13 +23,13 @@ namespace arithmetic
         res._parity = false;
     }
 
-    void LucasVArithmetic::init(const GWNum& a, LucasV& res)
+    void LucasVArithmetic::init(const NumModel& a, LucasV& res)
     {
         res.V() = a;
         res._parity = true;
     }
 
-    void LucasVArithmetic::init(const GWNum& a, bool parity, LucasV& res)
+    void LucasVArithmetic::init(const NumModel& a, bool parity, LucasV& res)
     {
         res.V() = a;
         res._parity = parity;
@@ -38,41 +37,41 @@ namespace arithmetic
 
     void LucasVArithmetic::add(LucasV& a, LucasV& b, LucasV& a_minus_b, LucasV& res)
     {
-        add(a, b, a_minus_b, res, GWMUL_STARTNEXTFFT);
+        add(a, b, a_minus_b, res, ModelFlags::START_NEXT_TRANSFORM);
     }
 
     void LucasVArithmetic::add(LucasV& a, LucasV& b, LucasV& a_minus_b, LucasV& res, int options)
     {
         if (negativeQ() && b.parity())
-            gw().muladd(a.V(), b.V(), a_minus_b.V(), res.V(), GWMUL_FFT_S1 | GWMUL_FFT_S2 | GWMUL_FFT_S3 | options);
+            model()->muladd(a.V(), b.V(), a_minus_b.V(), res.V(), ModelFlags::ARG1_TRANSFORM | ModelFlags::ARG2_TRANSFORM | ModelFlags::ARG3_TRANSFORM | options);
         else
-            gw().mulsub(a.V(), b.V(), a_minus_b.V(), res.V(), GWMUL_FFT_S1 | GWMUL_FFT_S2 | GWMUL_FFT_S3 | options);
+            model()->mulsub(a.V(), b.V(), a_minus_b.V(), res.V(), ModelFlags::ARG1_TRANSFORM | ModelFlags::ARG2_TRANSFORM | ModelFlags::ARG3_TRANSFORM | options);
         res._parity = (a.parity() != b.parity());
     }
 
     void LucasVArithmetic::add(LucasV& a, LucasV& b, int a_minus_b, LucasV& res, int options)
     {
-        gw().setaddin(negativeQ() && b.parity() ? a_minus_b : -a_minus_b);
-        gw().mul(a.V(), b.V(), res.V(), GWMUL_FFT_S1 | GWMUL_FFT_S2 | GWMUL_ADDINCONST | options);
+        model()->state()->set_const_addin(negativeQ() && b.parity() ? a_minus_b : -a_minus_b);
+        model()->mul(a.V(), b.V(), res.V(), ModelFlags::ARG1_TRANSFORM | ModelFlags::ARG2_TRANSFORM | ModelFlags::CONST_ADDIN | options);
         res._parity = (a.parity() != b.parity());
     }
 
     void LucasVArithmetic::dbl(LucasV& a, LucasV& res)
     {
-        dbl(a, res, GWMUL_STARTNEXTFFT);
+        dbl(a, res, ModelFlags::START_NEXT_TRANSFORM);
     }
 
     void LucasVArithmetic::dbl(LucasV& a, LucasV& res, int options)
     {
-        gw().setaddin(negativeQ() && a.parity() ? 2 : -2);
-        gw().mul(a.V(), a.V(), res.V(), GWMUL_FFT_S1 | GWMUL_ADDINCONST | options);
+        model()->state()->set_const_addin(negativeQ() && a.parity() ? 2 : -2);
+        model()->mul(a.V(), a.V(), res.V(), ModelFlags::ARG1_TRANSFORM | ModelFlags::CONST_ADDIN | options);
         res._parity = false;
     }
 
     void LucasVArithmetic::optimize(LucasV& a)
     {
-        if (dynamic_cast<CarefulGWArithmetic*>(_gw) == nullptr)
-            gwfft_for_fma(gw().gwdata(), *a.V(), *a.V());
+        if (!model()->is_careful())
+            model()->transform_for_fma(a.V(), a.V());
     }
 
     void LucasUVArithmetic::copy(const LucasUV& a, LucasUV& res)
@@ -82,7 +81,7 @@ namespace arithmetic
         if (a._DU)
         {
             if (!res._DU)
-                res._DU.reset(new GWNum(gw()));
+                res._DU.reset(new NumModel(model()));
             *res._DU = *a._DU;
         }
         else
@@ -106,25 +105,25 @@ namespace arithmetic
         res._parity = false;
     }
 
-    void LucasUVArithmetic::init(GWNum& P, LucasUV& res)
+    void LucasUVArithmetic::init(NumModel& P, LucasUV& res)
     {
         if (!_half)
         {
-            _half.reset(new GWNum(gw()));
-            *_half = ((gw().N() + 1) >> 1);
+            _half.reset(new NumModel(model()));
+            *_half = ((model()->N() + 1) >> 1);
         }
         res.U() = *_half;
-        gw().mul(P, *_half, res.V(), GWMUL_FFT_S2 | GWMUL_STARTNEXTFFT);
+        model()->mul(P, *_half, res.V(), ModelFlags::ARG2_TRANSFORM | ModelFlags::START_NEXT_TRANSFORM);
         res._DU.reset();
         res._parity = true;
     }
 
-    void LucasUVArithmetic::init(GWNum& U, GWNum& V, bool parity, LucasUV& res)
+    void LucasUVArithmetic::init(NumModel& U, NumModel& V, bool parity, LucasUV& res)
     {
         init(U, V, parity, false, res);
     }
 
-    void LucasUVArithmetic::init(GWNum& U, GWNum& V, bool parity, bool halved, LucasUV& res)
+    void LucasUVArithmetic::init(NumModel& U, NumModel& V, bool parity, bool halved, LucasUV& res)
     {
         if (halved)
         {
@@ -135,11 +134,11 @@ namespace arithmetic
         {
             if (!_half)
             {
-                _half.reset(new GWNum(gw()));
-                *_half = ((gw().N() + 1) >> 1);
+                _half.reset(new NumModel(model()));
+                *_half = ((model()->N() + 1) >> 1);
             }
-            gw().mul(U, *_half, res.U(), GWMUL_FFT_S2 | GWMUL_STARTNEXTFFT);
-            gw().mul(V, *_half, res.V(), GWMUL_STARTNEXTFFT);
+            model()->mul(U, *_half, res.U(), ModelFlags::ARG2_TRANSFORM | ModelFlags::START_NEXT_TRANSFORM);
+            model()->mul(V, *_half, res.V(), ModelFlags::START_NEXT_TRANSFORM);
         }
         res._DU.reset();
         res._parity = parity;
@@ -161,15 +160,15 @@ namespace arithmetic
         {
             if (!_half)
             {
-                _half.reset(new GWNum(gw()));
-                *_half = ((gw().N() + 1) >> 1);
+                _half.reset(new NumModel(model()));
+                *_half = ((model()->N() + 1) >> 1);
             }
             if (index > 0 || negativeQ())
                 res.U() = *_half;
             else
-                res.U() = ((gw().N() - 1) >> 1);
-            gw().setmulbyconst(-1);
-            gw().mul(*_P, *_half, res.V(), GWMUL_FFT_S1 | GWMUL_FFT_S2 | GWMUL_STARTNEXTFFT | (index < 0 && negativeQ() ? GWMUL_MULBYCONST : 0));
+                res.U() = ((model()->N() - 1) >> 1);
+            model()->state()->set_const_mulby(-1);
+            model()->mul(*_P, *_half, res.V(), ModelFlags::ARG1_TRANSFORM | ModelFlags::ARG2_TRANSFORM | ModelFlags::START_NEXT_TRANSFORM | ModelFlags::CONST_MULBY_IF(index < 0 && negativeQ()));
             res._DU.reset();
             res._parity = true;
             return;
@@ -190,24 +189,24 @@ namespace arithmetic
         }
         if (U & 1)
         {
-            res.U() = U > 0 ? ((gw().N() + 1) >> 1) : ((gw().N() - 1) >> 1);
-            gwsmallmul(gw().gwdata(), abs(U), *res.U());
+            res.U() = U > 0 ? ((model()->N() + 1) >> 1) : ((model()->N() - 1) >> 1);
+            model()->mul(res.U(), abs(U), res.U());
         }
         else
             res.U() = U/2;
         if (V & 1)
         {
-            res.V() = V > 0 ? ((gw().N() + 1) >> 1) : ((gw().N() - 1) >> 1);
-            gwsmallmul(gw().gwdata(), abs(V), *res.V());
+            res.V() = V > 0 ? ((model()->N() + 1) >> 1) : ((model()->N() - 1) >> 1);
+            model()->mul(res.V(), abs(V), res.V());
         }
         else
             res.V() = V/2;
         if (!res._DU)
-            res._DU.reset(new GWNum(gw()));
+            res._DU.reset(new NumModel(model()));
         if (DU & 1)
         {
-            *res._DU = DU > 0 ? ((gw().N() + 1) >> 1) : ((gw().N() - 1) >> 1);
-            gwsmallmul(gw().gwdata(), abs(DU), **res._DU);
+            *res._DU = DU > 0 ? ((model()->N() + 1) >> 1) : ((model()->N() - 1) >> 1);
+            model()->mul(*res._DU, abs(DU), *res._DU);
         }
         else
             *res._DU = DU/2;
@@ -218,24 +217,24 @@ namespace arithmetic
     {
         if (!_half)
         {
-            _half.reset(new GWNum(gw()));
-            *_half = ((gw().N() + 1) >> 1);
+            _half.reset(new NumModel(model()));
+            *_half = ((model()->N() + 1) >> 1);
         }
-        gw().mul(Vn.V(), *_half, res.V(), GWMUL_FFT_S2 | GWMUL_STARTNEXTFFT_IF(_D));
+        model()->mul(Vn.V(), *_half, res.V(), ModelFlags::ARG2_TRANSFORM | ModelFlags::START_NEXT_TRANSFORM_IF((bool)_D));
 
         if (!res._DU)
-            res._DU.reset(new GWNum(gw()));
+            res._DU.reset(new NumModel(model()));
         if (!_D)
         {
             *res._DU = res.V();
-            gwsmallmul(gw().gwdata(), _UV_small[1].V, **res._DU);
-            gw().unfft(Vn1.V(), Vn1.V());
-            gw().sub(Vn1.V(), *res._DU, *res._DU, GWADD_FORCE_NORMALIZE);
+            model()->mul(*res._DU, _UV_small[1].V, *res._DU);
+            model()->untransform(Vn1.V(), Vn1.V());
+            model()->sub(Vn1.V(), *res._DU, *res._DU, ModelFlags::NORMALIZE_FORCE);
         }
         else
         {
-            gw().setmulbyconst(-1);
-            gw().mulsub(res.V(), *_P, Vn1.V(), *res._DU, GWMUL_FFT_S2 | GWMUL_MULBYCONST | GWMUL_STARTNEXTFFT);
+            model()->state()->set_const_mulby(-1);
+            model()->mulsub(res.V(), *_P, Vn1.V(), *res._DU, ModelFlags::ARG2_TRANSFORM | ModelFlags::CONST_MULBY | ModelFlags::START_NEXT_TRANSFORM);
         }
 
         if (!_invD)
@@ -245,23 +244,23 @@ namespace arithmetic
                 tmp = _UV_small[1].DU;
             else
                 tmp = *_D;
-            tmp.inv(gw().N());
-            _invD.reset(new GWNum(gw()));
+            tmp.inv(model()->N());
+            _invD.reset(new NumModel(model()));
             *_invD = tmp;
         }
-        gw().mul(*res._DU, *_invD, res.U(), GWMUL_FFT_S2);
+        model()->mul(*res._DU, *_invD, res.U(), ModelFlags::ARG2_TRANSFORM);
 
         res._parity = Vn.parity();
     }
 
     void LucasUVArithmetic::add(LucasUV& a, LucasUV& b, LucasUV& res)
     {
-        add(a, b, res, GWMUL_STARTNEXTFFT);
+        add(a, b, res, ModelFlags::START_NEXT_TRANSFORM);
     }
 
     void LucasUVArithmetic::sub(LucasUV& a, LucasUV& b, LucasUV& res)
     {
-        add(a, b, res, GWMUL_STARTNEXTFFT | LUCASADD_NEGATIVE);
+        add(a, b, res, ModelFlags::START_NEXT_TRANSFORM | LUCASADD_NEGATIVE);
     }
 
     void LucasUVArithmetic::neg(LucasUV& a, LucasUV& res)
@@ -269,48 +268,48 @@ namespace arithmetic
         if (&res != &a)
             copy(a, res);
         if (negativeQ() && a.parity())
-            gw().neg(res.V(), res.V());
+            model()->neg(res.V(), res.V());
         else
         {
-            gw().neg(res.U(), res.U());
+            model()->neg(res.U(), res.U());
             if (res._DU)
-                gw().neg(*res._DU, *res._DU);
+                model()->neg(*res._DU, *res._DU);
         }
     }
 
     void LucasUVArithmetic::dbl(LucasUV& a, LucasUV& res)
     {
-        dbl(a, res, GWMUL_STARTNEXTFFT);
+        dbl(a, res, ModelFlags::START_NEXT_TRANSFORM);
     }
 
     void LucasUVArithmetic::add(LucasUV& a, LucasUV& b, LucasUV& res, int options)
     {
-        GWNum* aU = a._U.get();
+        NumModel* aU = a._U.get();
         if (aU == res._U.get())
         {
             if (!_tmp)
-                _tmp.reset(new GWNum(gw()));
+                _tmp.reset(new NumModel(model()));
             std::swap(_tmp, res._U);
         }
         optimize(b);
-        int optionsU = (options & LUCASADD_OPTIMIZE) ? (!_D ? (options & ~GWMUL_STARTNEXTFFT) : (options | GWMUL_STARTNEXTFFT)) : options;
+        int optionsU = (options & LUCASADD_OPTIMIZE) ? (!_D ? (options & ~ModelFlags::START_NEXT_TRANSFORM) : (options | ModelFlags::START_NEXT_TRANSFORM)) : options;
 
         if ((options & LUCASADD_NEGATIVE) && negativeQ() && b.parity())
-            gw().mulmulsub(a.V(), b.U(), *aU, b.V(), res.U(), GWMUL_FFT_S1 | GWMUL_FFT_S2 | GWMUL_FFT_S3 | GWMUL_FFT_S4 | optionsU);
+            model()->mulmulsub(a.V(), b.U(), *aU, b.V(), res.U(), ModelFlags::ARG1_TRANSFORM | ModelFlags::ARG2_TRANSFORM | ModelFlags::ARG3_TRANSFORM | ModelFlags::ARG4_TRANSFORM | optionsU);
         else if (options & LUCASADD_NEGATIVE)
-            gw().mulmulsub(*aU, b.V(), a.V(), b.U(), res.U(), GWMUL_FFT_S1 | GWMUL_FFT_S2 | GWMUL_FFT_S3 | GWMUL_FFT_S4 | optionsU);
+            model()->mulmulsub(*aU, b.V(), a.V(), b.U(), res.U(), ModelFlags::ARG1_TRANSFORM | ModelFlags::ARG2_TRANSFORM | ModelFlags::ARG3_TRANSFORM | ModelFlags::ARG4_TRANSFORM | optionsU);
         else
-            gw().mulmuladd(*aU, b.V(), a.V(), b.U(), res.U(), GWMUL_FFT_S1 | GWMUL_FFT_S2 | GWMUL_FFT_S3 | GWMUL_FFT_S4 | optionsU);
+            model()->mulmuladd(*aU, b.V(), a.V(), b.U(), res.U(), ModelFlags::ARG1_TRANSFORM | ModelFlags::ARG2_TRANSFORM | ModelFlags::ARG3_TRANSFORM | ModelFlags::ARG4_TRANSFORM | optionsU);
 
         if ((options & LUCASADD_OPTIMIZE) && b._DU.get() != res._DU.get())
             force_optimize(res);
 
         if ((options & LUCASADD_NEGATIVE) && negativeQ() && b.parity())
-            gw().mulmulsub(*aU, *b._DU, a.V(), b.V(), res.V(), options);
+            model()->mulmulsub(*aU, *b._DU, a.V(), b.V(), res.V(), options);
         else if (options & LUCASADD_NEGATIVE)
-            gw().mulmulsub(a.V(), b.V(), *aU, *b._DU, res.V(), options);
+            model()->mulmulsub(a.V(), b.V(), *aU, *b._DU, res.V(), options);
         else
-            gw().mulmuladd(a.V(), b.V(), *aU, *b._DU, res.V(), options);
+            model()->mulmuladd(a.V(), b.V(), *aU, *b._DU, res.V(), options);
 
         if ((options & LUCASADD_OPTIMIZE) && b._DU.get() == res._DU.get())
             force_optimize(res);
@@ -322,29 +321,29 @@ namespace arithmetic
 
     void LucasUVArithmetic::dbl(LucasUV& a, LucasUV& res, int options)
     {
-        int optionsU = (options & LUCASADD_OPTIMIZE) ? (!_D ? (options & ~GWMUL_STARTNEXTFFT) : (options | GWMUL_STARTNEXTFFT)) : options;
-        gw().setmulbyconst(2);
-        gw().mul(a.V(), a.U(), res.U(), GWMUL_FFT_S1 | GWMUL_FFT_S2 | GWMUL_MULBYCONST | optionsU);
+        int optionsU = (options & LUCASADD_OPTIMIZE) ? (!_D ? (options & ~ModelFlags::START_NEXT_TRANSFORM) : (options | ModelFlags::START_NEXT_TRANSFORM)) : options;
+        model()->state()->set_const_mulby(2);
+        model()->mul(a.V(), a.U(), res.U(), ModelFlags::ARG1_TRANSFORM | ModelFlags::ARG2_TRANSFORM | ModelFlags::CONST_MULBY | optionsU);
         if (options & LUCASADD_OPTIMIZE)
             force_optimize(res);
         else
             res._DU.reset();
 
-        gw().setpostaddin(negativeQ() && a.parity() ? 1 : -1);
-        gw().mul(a.V(), a.V(), res.V(), GWMUL_MULBYCONST | GWMUL_ADDINCONST | options);
-        //gw().mul(a.V(), a.V(), res.V(), GWMUL_MULBYCONST);
-        //gwsmalladd(gw().gwdata(), negativeQ() && a.parity() ? 1 : -1, *res.V());
+        model()->state()->set_const_postaddin(negativeQ() && a.parity() ? 1 : -1);
+        model()->mul(a.V(), a.V(), res.V(), ModelFlags::CONST_MULBY | ModelFlags::CONST_ADDIN | options);
+        //model()->mul(a.V(), a.V(), res.V(), ModelFlags::CONST_MULBY);
+        //gwsmalladd(model()->gwdata(), negativeQ() && a.parity() ? 1 : -1, *res.V());
         /*if (!_half_fma)
         {
             if (!_half)
             {
-                _half.reset(new GWNum(gw()));
-                *_half = ((gw().N() + 1) >> 1);
+                _half.reset(new NumModel(model()));
+                *_half = ((model()->N() + 1) >> 1);
             }
-            _half_fma.reset(new GWNum(gw()));
-            gwfft_for_fma(gw().gwdata(), **_half, **_half_fma);
+            _half_fma.reset(new NumModel(model()));
+            gwfft_for_fma(model()->gwdata(), **_half, **_half_fma);
         }
-        gw().mulsub(a.V(), a.V(), *_half_fma, res.V(), GWMUL_MULBYCONST | options);*/
+        model()->mulsub(a.V(), a.V(), *_half_fma, res.V(), ModelFlags::CONST_MULBY | options);*/
      
         res._parity = false;
     }
@@ -362,41 +361,41 @@ namespace arithmetic
             return;
         }
 
-        gw().mul(a.V(), a.U(), res.U(), GWMUL_FFT_S1 | GWMUL_FFT_S2);
+        model()->mul(a.V(), a.U(), res.U(), ModelFlags::ARG1_TRANSFORM | ModelFlags::ARG2_TRANSFORM);
         if (!_half_fma)
         {
             if (!_half)
             {
-                _half.reset(new GWNum(gw()));
-                *_half = ((gw().N() + 1) >> 1);
+                _half.reset(new NumModel(model()));
+                *_half = ((model()->N() + 1) >> 1);
             }
-            _half_fma.reset(new GWNum(gw()));
-            gwfft_for_fma(gw().gwdata(), **_half, **_half_fma);
+            _half_fma.reset(new NumModel(model()));
+            model()->transform_for_fma(*_half, *_half_fma);
         }
         if (negativeQ() && a.parity())
-            gw().muladd(a.V(), a.V(), dynamic_cast<CarefulGWArithmetic*>(_gw) != nullptr ? *_half : *_half_fma, res.V(), 0);
+            model()->muladd(a.V(), a.V(), model()->is_careful() ? *_half : *_half_fma, res.V(), 0);
         else
-            gw().mulsub(a.V(), a.V(), dynamic_cast<CarefulGWArithmetic*>(_gw) != nullptr ? *_half : *_half_fma, res.V(), 0);
+            model()->mulsub(a.V(), a.V(), model()->is_careful() ? *_half : *_half_fma, res.V(), 0);
 
         if (!_D)
         {
             if (!_tmp)
-                _tmp.reset(new GWNum(gw()));
+                _tmp.reset(new NumModel(model()));
             *_tmp = res.U();
             if (!_tmp2)
-                _tmp2.reset(new GWNum(gw()));
+                _tmp2.reset(new NumModel(model()));
             *_tmp2 = res.V();
-            gwsmallmul(gw().gwdata(), _UV_small[abs(index)].V, *res.U());
-            gwsmallmul(gw().gwdata(), _UV_small[abs(index)].U, **_tmp2);
-            gwsmallmul(gw().gwdata(), _UV_small[abs(index)].V, *res.V());
-            gwsmallmul(gw().gwdata(), _UV_small[abs(index)].DU, **_tmp);
+            model()->mul(res.U(), _UV_small[abs(index)].V, res.U());
+            model()->mul(*_tmp2, _UV_small[abs(index)].U, *_tmp2);
+            model()->mul(res.V(), _UV_small[abs(index)].V, res.V());
+            model()->mul(*_tmp, _UV_small[abs(index)].DU, *_tmp);
 
             if (index < 0 && negativeQ() && (index & 1))
-                gw().sub(*_tmp2, res.U(), res.U(), GWADD_FORCE_NORMALIZE);
+                model()->sub(*_tmp2, res.U(), res.U(), ModelFlags::NORMALIZE_FORCE);
             else if (index < 0)
-                gw().sub(res.U(), *_tmp2, res.U(), GWADD_FORCE_NORMALIZE);
+                model()->sub(res.U(), *_tmp2, res.U(), ModelFlags::NORMALIZE_FORCE);
             else
-                gw().add(res.U(), *_tmp2, res.U(), GWADD_FORCE_NORMALIZE);
+                model()->add(res.U(), *_tmp2, res.U(), ModelFlags::NORMALIZE_FORCE);
 
             if (options & LUCASADD_OPTIMIZE)
             {
@@ -407,28 +406,28 @@ namespace arithmetic
                 res._DU.reset();
 
             if (index < 0 && negativeQ() && (index & 1))
-                gw().sub(*_tmp, res.V(), res.V(), GWADD_FORCE_NORMALIZE);
+                model()->sub(*_tmp, res.V(), res.V(), ModelFlags::NORMALIZE_FORCE);
             else if (index < 0)
-                gw().sub(res.V(), *_tmp, res.V(), GWADD_FORCE_NORMALIZE);
+                model()->sub(res.V(), *_tmp, res.V(), ModelFlags::NORMALIZE_FORCE);
             else
-                gw().add(res.V(), *_tmp, res.V(), GWADD_FORCE_NORMALIZE);
+                model()->add(res.V(), *_tmp, res.V(), ModelFlags::NORMALIZE_FORCE);
         }
         else
         {
-            int optionsU = (options & LUCASADD_OPTIMIZE) ? (options | GWMUL_STARTNEXTFFT) : options;
+            int optionsU = (options & LUCASADD_OPTIMIZE) ? (options | ModelFlags::START_NEXT_TRANSFORM) : options;
             if (!_tmp)
-                _tmp.reset(new GWNum(gw()));
+                _tmp.reset(new NumModel(model()));
             std::swap(_tmp, res._U);
 
             if (index < 0 && negativeQ() && (index & 1))
             {
-                gw().setmulbyconst(-1);
-                gw().mulsub(*_tmp, *_P, res.V(), res.U(), GWMUL_FFT_S1 | GWMUL_FFT_S2 | GWMUL_FFT_S3 | GWMUL_MULBYCONST | optionsU);
+                model()->state()->set_const_mulby(-1);
+                model()->mulsub(*_tmp, *_P, res.V(), res.U(), ModelFlags::ARG1_TRANSFORM | ModelFlags::ARG2_TRANSFORM | ModelFlags::ARG3_TRANSFORM | ModelFlags::CONST_MULBY | optionsU);
             }
             else if (index < 0)
-                gw().mulsub(*_tmp, *_P, res.V(), res.U(), GWMUL_FFT_S1 | GWMUL_FFT_S2 | GWMUL_FFT_S3 | optionsU);
+                model()->mulsub(*_tmp, *_P, res.V(), res.U(), ModelFlags::ARG1_TRANSFORM | ModelFlags::ARG2_TRANSFORM | ModelFlags::ARG3_TRANSFORM | optionsU);
             else
-                gw().muladd(*_tmp, *_P, res.V(), res.U(), GWMUL_FFT_S1 | GWMUL_FFT_S2 | GWMUL_FFT_S3 | optionsU);
+                model()->muladd(*_tmp, *_P, res.V(), res.U(), ModelFlags::ARG1_TRANSFORM | ModelFlags::ARG2_TRANSFORM | ModelFlags::ARG3_TRANSFORM | optionsU);
 
             if (options & LUCASADD_OPTIMIZE)
                 force_optimize(res);
@@ -436,11 +435,11 @@ namespace arithmetic
                 res._DU.reset();
 
             if (index < 0 && negativeQ() && (index & 1))
-                gw().mulmulsub(*_tmp, *_D, res.V(), *_P, res.V(), options);
+                model()->mulmulsub(*_tmp, *_D, res.V(), *_P, res.V(), options);
             else if (index < 0)
-                gw().mulmulsub(res.V(), *_P, *_tmp, *_D, res.V(), options);
+                model()->mulmulsub(res.V(), *_P, *_tmp, *_D, res.V(), options);
             else
-                gw().mulmuladd(res.V(), *_P, *_tmp, *_D, res.V(), options);
+                model()->mulmuladd(res.V(), *_P, *_tmp, *_D, res.V(), options);
         }
 
         res._parity = (index & 1);
@@ -455,14 +454,14 @@ namespace arithmetic
     void LucasUVArithmetic::force_optimize(LucasUV& a)
     {
         if (!a._DU)
-            a._DU.reset(new GWNum(gw()));
+            a._DU.reset(new NumModel(model()));
         if (!_D)
         {
-            gw().unfft(a.U(), *a._DU);
-            gwsmallmul(gw().gwdata(), _UV_small[1].DU, **a._DU);
+            model()->untransform(a.U(), *a._DU);
+            model()->mul(*a._DU, _UV_small[1].DU, *a._DU);
         }
         else
-            gw().mul(*_D, a.U(), *a._DU, GWMUL_FFT_S1 | GWMUL_FFT_S2 | GWMUL_STARTNEXTFFT);
+            model()->mul(*_D, a.U(), *a._DU, ModelFlags::ARG1_TRANSFORM | ModelFlags::ARG2_TRANSFORM | ModelFlags::START_NEXT_TRANSFORM);
     }
 
     void LucasUVArithmetic::mul(LucasUV& a, Giant& b, LucasUV& res)
@@ -488,9 +487,9 @@ namespace arithmetic
         optimize(*u[0]);
         if (W > 2)
         {
-            dbl(a, res, GWMUL_STARTNEXTFFT);
+            dbl(a, res, ModelFlags::START_NEXT_TRANSFORM);
             for (i = 1; i < (1 << (W - 2)); i++)
-                add(res, *u[i - 1], *u[i], LUCASADD_OPTIMIZE | GWMUL_STARTNEXTFFT);
+                add(res, *u[i - 1], *u[i], LUCASADD_OPTIMIZE | ModelFlags::START_NEXT_TRANSFORM);
         }
 
         // Signed window
@@ -500,12 +499,12 @@ namespace arithmetic
             if (naf_w[i] != 0)
             {
                 for (j = 1; j < W; j++)
-                    dbl(res, res, GWMUL_STARTNEXTFFT);
-                dbl(res, res, GWMUL_STARTNEXTFFT);
-                add(res, *u[abs(naf_w[i])/2], res, (i > 0 ? GWMUL_STARTNEXTFFT : 0) | (naf_w[i] < 0 ? LUCASADD_NEGATIVE : 0));
+                    dbl(res, res, ModelFlags::START_NEXT_TRANSFORM);
+                dbl(res, res, ModelFlags::START_NEXT_TRANSFORM);
+                add(res, *u[abs(naf_w[i])/2], res, (i > 0 ? ModelFlags::START_NEXT_TRANSFORM : 0) | (naf_w[i] < 0 ? LUCASADD_NEGATIVE : 0));
             }
             else
-                dbl(res, res, (i > 0 ? GWMUL_STARTNEXTFFT : 0));
+                dbl(res, res, (i > 0 ? ModelFlags::START_NEXT_TRANSFORM : 0));
         }
         _tmp.reset();
     }

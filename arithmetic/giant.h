@@ -5,7 +5,7 @@
 namespace arithmetic
 {
     class Giant;
-    class GWNum;
+    class NumModel;
 
     class GiantsArithmetic : public FieldArithmetic<Giant>
     {
@@ -26,9 +26,7 @@ namespace arithmetic
         virtual void init(uint64_t a, Giant& res);
         virtual void init(const std::string& a, Giant& res) override;
         virtual void init(const uint32_t* data, int size, Giant& res);
-        virtual void init(const GWNum& a, Giant& res);
         virtual std::string to_string(const Giant& a);
-        virtual void to_GWNum(const Giant& a, GWNum& res);
         virtual int cmp(const Giant& a, const Giant& b) override;
         virtual int cmp(const Giant& a, int32_t b) override;
         virtual int cmp(const Giant& a, uint32_t b);
@@ -70,30 +68,12 @@ namespace arithmetic
 
         static void init_default_arithmetic();
         static GiantsArithmetic& default_arithmetic();
-        static GiantsArithmetic* alloc_gwgiants(void* gwdata, int capacity);
 
         int capacity() const { return _capacity; }
 
     protected:
         void* _rnd_state = nullptr;
         int _capacity = 0;
-    };
-
-    class GWGiantsArithmetic : public GiantsArithmetic
-    {
-    public:
-        GWGiantsArithmetic(void *gwdata, int capacity) : _gwdata(gwdata) { _capacity = capacity; }
-
-        virtual void alloc(Giant& a) override;
-        virtual void alloc(Giant& a, int capacity) override;
-        virtual void free(Giant& a) override;
-        using GiantsArithmetic::init;
-        virtual void init(const GWNum& a, Giant& res) override;
-        virtual void to_GWNum(const Giant& a, GWNum& res) override;
-        virtual void inv(Giant& a, Giant& n, Giant& res) override;
-
-    private:
-        void* _gwdata;
     };
 
 #ifdef GMP
@@ -113,9 +93,7 @@ namespace arithmetic
         virtual void init(uint64_t a, Giant& res) override;
         virtual void init(const std::string& a, Giant& res) override;
         virtual void init(const uint32_t* data, int size, Giant& res) override;
-        virtual void init(const GWNum& a, Giant& res) override;
         virtual std::string to_string(const Giant& a) override;
-        virtual void to_GWNum(const Giant& a, GWNum& res) override;
         virtual int cmp(const Giant& a, const Giant& b) override;
         virtual int cmp(const Giant& a, int32_t b) override;
         virtual int cmp(const Giant& a, uint32_t b) override;
@@ -152,22 +130,6 @@ namespace arithmetic
 
         std::string version();
     };
-
-    class GWGMPArithmetic : public GMPArithmetic
-    {
-    public:
-        GWGMPArithmetic(void *gwdata, int capacity) : _gwdata(gwdata) { _capacity = capacity; }
-
-        virtual void alloc(Giant& a) override;
-        virtual void alloc(Giant& a, int capacity) override;
-        virtual void free(Giant& a) override;
-        using GMPArithmetic::init;
-        virtual void init(const GWNum& a, Giant& res) override;
-        virtual void to_GWNum(const Giant& a, GWNum& res) override;
-
-    private:
-        void* _gwdata;
-    };
 #endif
 
     struct giant_struct
@@ -199,7 +161,7 @@ namespace arithmetic
         {
             arithmetic.alloc(*this, capacity);
         }
-        virtual ~Giant()
+        ~Giant()
         {
             if (!empty())
                 arithmetic().free(*this);
@@ -224,15 +186,11 @@ namespace arithmetic
             return *this;
         }
         using FieldElement<GiantsArithmetic, Giant>::operator=;
-        virtual Giant& operator = (const GWNum& a)
-        {
-            arithmetic().init(a, *this);
-            return *this;
-        };
+        Giant& operator = (const NumModel& a);
 
-        virtual std::string to_string() const override { return arithmetic().to_string(*this); };
-        virtual std::string to_res64() const;
-        virtual void to_GWNum(GWNum& res) const { arithmetic().to_GWNum(*this, res); };
+        std::string to_string() const { return arithmetic().to_string(*this); };
+        std::string to_res64() const;
+        void to_NumModel(NumModel& res) const;
 
         uint32_t* data() { return (uint32_t*)_data; }
         const uint32_t* data() const { return (uint32_t*)_data; }

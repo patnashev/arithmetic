@@ -7,7 +7,7 @@
 namespace arithmetic
 {
     class Giant;
-    class SerializedGWNum;
+    class SerializedModel;
 }
 
 class Writer
@@ -24,7 +24,7 @@ public:
     void write(T value) { write((char*)&value, sizeof(T)); }
     void write(const std::string& value);
     void write(const arithmetic::Giant& value);
-    void write(const arithmetic::SerializedGWNum& value);
+    void write(const arithmetic::SerializedModel& value);
 
     void write_text(const char* ptr);
     void write_text(const std::string& value);
@@ -50,7 +50,7 @@ public:
     bool read(double& value);
     bool read(std::string& value);
     bool read(arithmetic::Giant& value);
-    bool read(arithmetic::SerializedGWNum& value);
+    bool read(arithmetic::SerializedModel& value);
 
     char type() { return _type; }
     char version() { return _version; }

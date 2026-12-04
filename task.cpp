@@ -1,6 +1,5 @@
 
 #include <stdlib.h>
-#include "gwnum.h"
 #include "cpuid.h"
 #include "task.h"
 #include "exception.h"
@@ -28,11 +27,11 @@ int Task::MULS_PER_STATE_UPDATE = 20000;
 int Task::DISK_WRITE_TIME = 300;
 int Task::PROGRESS_TIME = 10;
 
-void Task::init(arithmetic::GWState* gwstate, File* file, TaskState* state, Logging* logging, int iterations)
+void Task::init(arithmetic::ModelState* model_state, File* file, TaskState* state, Logging* logging, int iterations)
 {
-    _gwstate = gwstate;
+    _model_state = model_state;
     _iterations = iterations;
-    _gw = nullptr;
+    _model = nullptr;
     _file = file;
     _state.reset(state);
     _logging = logging;
@@ -44,8 +43,8 @@ void Task::init(arithmetic::GWState* gwstate, File* file, TaskState* state, Logg
 
 void Task::run()
 {
-    ReliableGWArithmetic* reliable;
-    std::unique_ptr<arithmetic::GWArithmetic> arithmetics[2];
+    ReliableModelArithmetic* reliable;
+    std::unique_ptr<arithmetic::ModelArithmetic> arithmetics[2];
 
     int setup_restart_count = 0;
     _restart_count = 0;
@@ -53,14 +52,14 @@ void Task::run()
     int* restart_count[2] { &setup_restart_count, &_restart_count };
     while (true)
     {
-        _op_base = _gwstate->ops();
+        _op_base = _model_state->ops();
         int i;
         for (i = 0; i < 2; )
         {
             if (!arithmetics[i])
-                arithmetics[i].reset(_error_check ? new ReliableGWArithmetic(*_gwstate) : new GWArithmetic(*_gwstate));
-            _gw = arithmetics[i].get();
-            reliable = dynamic_cast<ReliableGWArithmetic*>(_gw);
+                arithmetics[i].reset(_error_check ? _model_state->create_reliable_arithmetic() : _model_state->create_arithmetic());
+            _model = arithmetics[i].get();
+            reliable = dynamic_cast<ReliableModelArithmetic*>(_model);
             try
             {
                 if (i == 0)
@@ -76,9 +75,9 @@ void Task::run()
                 if (!reliable)
                 {
                     release();
-                    _gw = nullptr;
-                    _op_count = _gwstate->ops() - _op_base;
-                    _op_base = _gwstate->ops();
+                    _model = nullptr;
+                    _op_count = _model_state->ops() - _op_base;
+                    _op_base = _model_state->ops();
                     _error_check = true;
                     arithmetics[0].reset();
                     arithmetics[1].reset();
@@ -93,7 +92,6 @@ void Task::run()
                 release();
                 throw;
             }
-            //GWASSERT(0);
             _logging->warning("Arithmetic error, restarting at %.1f%%.\n", 100.0*progress());
             if (reliable && reliable->restart_flag() && !reliable->failure_flag())
             {
@@ -117,15 +115,15 @@ void Task::run()
             }
             break;
         }
-        if (_gw != nullptr)
-            _op_count = _gwstate->ops() - _op_base;
+        if (_model != nullptr)
+            _op_count = _model_state->ops() - _op_base;
         if (i == 2)
             break;
 
-        if (_gw != nullptr)
+        if (_model != nullptr)
             release();
-        _gw = nullptr;
-        if (_gwstate->next_fft_count >= 5)
+        _model = nullptr;
+        if (_model_state->arithmetic()->next_transform >= 5)
         {
             _logging->error("Maximum FFT increment reached.\n");
             throw TaskAbortException();
@@ -137,24 +135,24 @@ void Task::run()
         }
         (*restart_count[i])++;
 
-        _gwstate->next_fft_count++;
-        _logging->report_param("next_fft", _gwstate->next_fft_count);
-        reinit_gwstate();
+        _model_state->arithmetic()->next_transform++;
+        _logging->report_param("next_fft", _model_state->arithmetic()->next_transform);
+        reinit_model_state();
         _restart_op = 0;
         arithmetics[0].reset();
         arithmetics[1].reset();
     }
     _tmp_state.reset();
-    if (_gw != nullptr)
+    if (_model != nullptr)
         release();
-    _gw = nullptr;
+    _model = nullptr;
 }
 
 void Task::check()
 {
     if (_error_check)
     {
-        ReliableGWArithmetic* reliable = dynamic_cast<ReliableGWArithmetic*>(_gw);
+        ReliableModelArithmetic* reliable = dynamic_cast<ReliableModelArithmetic*>(_model);
         if (reliable->restart_flag() || reliable->failure_flag())
             throw TaskRestartException();
     }
@@ -181,9 +179,9 @@ void Task::on_state()
         _logging->report_progress();
         _last_progress = std::chrono::system_clock::now();
     }
-    if (_error_check && _gw != nullptr)
+    if (_error_check && _model != nullptr)
     {
-        ReliableGWArithmetic* reliable = dynamic_cast<ReliableGWArithmetic*>(_gw);
+        ReliableModelArithmetic* reliable = dynamic_cast<ReliableModelArithmetic*>(_model);
         _restart_op = reliable->op();
     }
     _logging->heartbeat();
@@ -205,28 +203,28 @@ void Task::commit_setup()
     check();
     if (_error_check)
     {
-        ReliableGWArithmetic* reliable = dynamic_cast<ReliableGWArithmetic*>(_gw);
+        ReliableModelArithmetic* reliable = dynamic_cast<ReliableModelArithmetic*>(_model);
         reliable->reset();
     }
 }
 
-void InputTask::init(InputNum* input, arithmetic::GWState* gwstate, File* file, TaskState* state, Logging* logging, int iterations)
+void InputTask::init(InputNum* input, arithmetic::ModelState* model_state, File* file, TaskState* state, Logging* logging, int iterations)
 {
-    Task::init(gwstate, file, state, logging, iterations);
+    Task::init(model_state, file, state, logging, iterations);
     _input = input;
     _timer = getHighResTimer();
-    _error_check = _error_check_near ? gwnear_fft_limit(gwstate->gwdata(), 1) == TRUE : _error_check_forced;
+    _error_check = _error_check_near ? model_state->is_near_transform_limit(1) : _error_check_forced;
 }
 
-void InputTask::reinit_gwstate()
+void InputTask::reinit_model_state()
 {
-    _gwstate->done();
-    _input->setup(*_gwstate);
+    _model_state->done();
+    _input->setup(_model_state);
     std::string prefix = _logging->prefix();
     _logging->set_prefix("");
-    _logging->warning("Restarting using %s\n", _gwstate->fft_description.data());
+    _logging->warning("Restarting using %s\n", _model_state->description().data());
     _logging->set_prefix(prefix);
-    _error_check = _error_check_near ? gwnear_fft_limit(_gwstate->gwdata(), 1) == TRUE : _error_check_forced;
+    _error_check = _error_check_near ? _model_state->is_near_transform_limit(1) : _error_check_forced;
 }
 
 void InputTask::done()
@@ -240,6 +238,6 @@ void InputTask::set_error_check(bool near, bool check)
 {
     _error_check_near = near;
     _error_check_forced = check;
-    if (_gwstate != nullptr)
-        _error_check = _error_check_near ? gwnear_fft_limit(_gwstate->gwdata(), 1) == TRUE : _error_check_forced;
+    if (_model_state != nullptr)
+        _error_check = _error_check_near ? _model_state->is_near_transform_limit(1) : _error_check_forced;
 }

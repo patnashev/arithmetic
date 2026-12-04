@@ -3,7 +3,6 @@
 #include <stdarg.h>
 #include <stdlib.h>
 #include <iostream>
-#include "gwnum.h"
 #include "cpuid.h"
 #include "logging.h"
 #ifdef _WIN32

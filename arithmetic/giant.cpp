@@ -3,7 +3,7 @@
 #include <vector>
 #include <string.h>
 #include <stdlib.h>
-#include "gwnum.h"
+#include "giants.h"
 #include "cpuid.h"
 #include "giant.h"
 #include "arithmetic.h"
@@ -40,14 +40,6 @@ namespace arithmetic
         if (_defaultGiantsArithmetic == nullptr)
             init_default_arithmetic();
         return *_defaultGiantsArithmetic;
-    }
-    GiantsArithmetic* GiantsArithmetic::alloc_gwgiants(void* gwdata, int capacity)
-    {
-#ifdef GMP
-        if (_defaultGiantsArithmetic == nullptr || dynamic_cast<GMPArithmetic*>(_defaultGiantsArithmetic) != nullptr)
-            return new GWGMPArithmetic(gwdata, capacity);
-#endif
-        return new GWGiantsArithmetic(gwdata, capacity);
     }
 
 #define giant(x) ((::giant)&(x)._capacity)
@@ -143,6 +135,11 @@ namespace arithmetic
 
     void GiantsArithmetic::init(const uint32_t* data, int size, Giant& res)
     {
+        if (data == res._data)
+        {
+            res._size = size;
+            return;
+        }
         if (size == 0)
         {
             init(0, res);
@@ -153,14 +150,6 @@ namespace arithmetic
         res._size = size;
         while (res._size && !res.data()[res._size - 1])
             res._size--;
-    }
-
-    void GiantsArithmetic::init(const GWNum& a, Giant& res)
-    {
-        int capacity = a.arithmetic().state().giants->capacity();
-        res.arithmetic().alloc(res, capacity);
-        if (gwtogiant(a.arithmetic().gwdata(), *a, giant(res)) < 0)
-            throw InvalidFFTDataException();
     }
 
     std::string GiantsArithmetic::to_string(const Giant& a)
@@ -192,17 +181,16 @@ namespace arithmetic
         return res;
     }
 
-    void GiantsArithmetic::to_GWNum(const Giant& a, GWNum& res)
+    Giant& Giant::operator = (const NumModel& a)
     {
-        if (a._size >= 0)
-            gianttogw(res.arithmetic().gwdata(), giant(a), *res);
-        else
-        {
-            Giant tmp(*this);
-            add((Giant&)a, res.arithmetic().N(), tmp);
-            gianttogw(res.arithmetic().gwdata(), giant(tmp), *res);
-        }
-    }
+        a.arithmetic().to_Giant(a, *this);
+        return *this;
+    };
+
+    void Giant::to_NumModel(NumModel& res) const
+    {
+        res.arithmetic().init(*this, res);
+    };
 
     int Giant::size() const
     {
@@ -617,7 +605,7 @@ namespace arithmetic
 
     int GiantsArithmetic::kronecker(Giant& a, Giant& b)
     {
-        GWASSERT(0);
+        RUNASSERT(0);
         return 0;
     }
 
@@ -667,58 +655,6 @@ namespace arithmetic
         if (abs(res) > 1)
             res = 0;
         return res;
-    }
-
-    void GWGiantsArithmetic::alloc(Giant& a)
-    {
-        a._capacity = capacity();
-        a._size = 0;
-        a._data = popg(&((gwhandle*)_gwdata)->gdata, capacity())->n;
-    }
-
-    void GWGiantsArithmetic::free(Giant& a)
-    {
-        pushg(&((gwhandle*)_gwdata)->gdata, 1);
-        a._capacity = 0;
-        a._size = 0;
-        a._data = nullptr;
-    }
-
-    void GWGiantsArithmetic::alloc(Giant& a, int capacity)
-    {
-        if (!a.empty())
-            return;
-        alloc(a);
-    }
-
-    void GWGiantsArithmetic::init(const GWNum& a, Giant& res)
-    {
-        res.arithmetic().alloc(res, capacity());
-        if (gwtogiant((gwhandle*)_gwdata, *a, giant(res)) < 0)
-            throw InvalidFFTDataException();
-    }
-
-    void GWGiantsArithmetic::to_GWNum(const Giant& a, GWNum& res)
-    {
-        if (a._size >= 0)
-            gianttogw((gwhandle*)_gwdata, giant(a), *res);
-        else
-        {
-            Giant tmp(*this);
-            add((Giant&)a, res.arithmetic().N(), tmp);
-            gianttogw((gwhandle*)_gwdata, giant(tmp), *res);
-        }
-    }
-
-    void GWGiantsArithmetic::inv(Giant& a, Giant& n, Giant& res)
-    {
-        alloc(res, abs(n._size));
-        copy(a, res);
-        if (res == 0)
-            throw NoInverseException(res);
-        invgi(&((gwhandle*)_gwdata)->gdata, 0, giant(n), giant(res));
-        if (res._size < 0)
-            throw NoInverseException(res);
     }
 
 #ifdef GMP
@@ -840,6 +776,13 @@ namespace arithmetic
 
     void GMPArithmetic::init(const uint32_t* data, int size, Giant& res)
     {
+        if (data == res._data)
+        {
+            if (GMP_NUMB_BITS == 64 && (size & 1))
+                res._data[size] = 0;
+            res._size = (size*32 + GMP_NUMB_BITS - 1)/GMP_NUMB_BITS;
+            return;
+        }
         if (size == 0)
         {
             init(0, res);
@@ -847,20 +790,6 @@ namespace arithmetic
         }
         alloc(res, size);
         mpz_import(mpz(res), size, -1, 4, 0, 0, data);
-    }
-
-    void GMPArithmetic::init(const GWNum& a, Giant& res)
-    {
-        int capacity = a.arithmetic().state().giants->capacity();
-        res.arithmetic().alloc(res, capacity);
-        capacity = res._capacity;
-        res._capacity = res.capacity();
-        if (gwtogiant(a.arithmetic().gwdata(), *a, giant(res)) < 0)
-            throw InvalidFFTDataException();
-        if (GMP_NUMB_BITS == 64 && (res._size & 1))
-            res.data()[res._size] = 0;
-        res._size = (res._size*32 + GMP_NUMB_BITS - 1)/GMP_NUMB_BITS;
-        res._capacity = capacity;
     }
 
     std::string GMPArithmetic::to_string(const Giant& a)
@@ -873,25 +802,6 @@ namespace arithmetic
         else
             mpz_get_str(buffer.data(), 10, mpz(a));
         return std::string(buffer.data());
-    }
-
-    void GMPArithmetic::to_GWNum(const Giant& a, GWNum& res)
-    {
-        giantstruct g;
-        if (a._size >= 0)
-        {
-            g.n = (uint32_t*)a._data;
-            g.sign = a.size();
-            gianttogw(res.arithmetic().gwdata(), &g, *res);
-        }
-        else
-        {
-            Giant tmp(*this);
-            add((Giant&)a, res.arithmetic().N(), tmp);
-            g.n = tmp.data();
-            g.sign = tmp.size();
-            gianttogw(res.arithmetic().gwdata(), &g, *res);
-        }
     }
 
     int GMPArithmetic::cmp(const Giant& a, const Giant& b)
@@ -1114,60 +1024,6 @@ namespace arithmetic
     int GMPArithmetic::kronecker(uint32_t a, Giant& b)
     {
         return mpz_ui_kronecker(a, mpz(b));
-    }
-
-    void GWGMPArithmetic::alloc(Giant& a)
-    {
-        a._capacity = (capacity()*32 + GMP_NUMB_BITS - 1)/GMP_NUMB_BITS;
-        a._size = 0;
-        a._data = popg(&((gwhandle*)_gwdata)->gdata, a._capacity*(GMP_NUMB_BITS/32))->n;
-    }
-
-    void GWGMPArithmetic::free(Giant& a)
-    {
-        pushg(&((gwhandle*)_gwdata)->gdata, 1);
-        a._capacity = 0;
-        a._size = 0;
-        a._data = nullptr;
-    }
-
-    void GWGMPArithmetic::alloc(Giant& a, int capacity)
-    {
-        if (!a.empty())
-            return;
-        alloc(a);
-    }
-
-    void GWGMPArithmetic::init(const GWNum& a, Giant& res)
-    {
-        res.arithmetic().alloc(res, capacity());
-        int capacity = res._capacity;
-        res._capacity = res.capacity();
-        if (gwtogiant((gwhandle*)_gwdata, *a, giant(res)) < 0)
-            throw InvalidFFTDataException();
-        if (GMP_NUMB_BITS == 64 && (res._size & 1))
-            res.data()[res._size] = 0;
-        res._size = (res._size*32 + GMP_NUMB_BITS - 1)/GMP_NUMB_BITS;
-        res._capacity = capacity;
-    }
-
-    void GWGMPArithmetic::to_GWNum(const Giant& a, GWNum& res)
-    {
-        giantstruct g;
-        if (a._size >= 0)
-        {
-            g.n = (uint32_t*)a._data;
-            g.sign = a.size();
-            gianttogw((gwhandle*)_gwdata, &g, *res);
-        }
-        else
-        {
-            Giant tmp(*this);
-            add((Giant&)a, res.arithmetic().N(), tmp);
-            g.n = tmp.data();
-            g.sign = tmp.size();
-            gianttogw((gwhandle*)_gwdata, &g, *res);
-        }
     }
 #endif
 }

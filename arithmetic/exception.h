@@ -2,6 +2,14 @@
 
 #include <stdexcept>
 
+#include <assert.h>
+#define RUNASSERT assert
+#ifdef _DEBUG
+#define DBGASSERT assert
+#else
+#define DBGASSERT(x)
+#endif
+
 #include "giant.h"
 
 namespace arithmetic
@@ -11,6 +19,12 @@ namespace arithmetic
     public:
         ArithmeticException() : std::runtime_error("Arithmetic exception.") { }
         ArithmeticException(const std::string& message) : std::runtime_error(message) { }
+    };
+
+    class NotImplementedException : public ArithmeticException
+    {
+    public:
+        NotImplementedException() : ArithmeticException("Not implemented.") { }
     };
 
     class InvalidFFTDataException : public ArithmeticException

@@ -8,11 +8,8 @@
 #include <functional>
 #include <stdlib.h>
 #include <map>
-#include "gwnum.h"
-#include "cpuid.h"
 #include "inputnum.h"
 #include "file.h"
-#include "edwards.h"
 #include "integer.h"
 #include "exception.h"
 
@@ -153,119 +150,6 @@ void factorize(Giant& N, std::vector<std::pair<arithmetic::Giant, int>>& factors
         else
             cofactor *= tmp;
     }
-
-/*    if (_b_cofactor)
-    {
-        int len;
-        GWState gwstate;
-        gwstate.setup(*_b_cofactor);
-        GWArithmetic gw(gwstate);
-        {
-            GWNum y(gw);
-            y = 3;
-            gw.setmulbyconst(3);
-            len = _b_cofactor->bitlen() - 1;
-            for (i = 1; i <= len; i++)
-                gw.mul(y, y, y, _b_cofactor->bit(len - i) ? GWMUL_MULBYCONST : 0);
-            if (y == 3)
-            {
-                add_factor(*_b_cofactor, 1);
-                _b_cofactor.reset();
-            }
-        }
-    }
-
-    if (_b_cofactor)
-    {
-        int len = _b_cofactor->bitlen()/10;
-        if (len > 2*s)
-            len = 2*s;
-        tmp.arithmetic().alloc(tmp, (1 << (len - 5))/0.69);
-        Giant tmp2(tmp.arithmetic(), tmp.capacity() < 8192 ? tmp.capacity() : 8192);
-        tmp = 0;
-        tmp2 = 1 << len;
-        for (i = 1; i < bitmap.size() && i < (1 << len); i++)
-            if (!bitmap[i])
-            {
-                uint32_t p = i*2 + 1;
-                j = p;
-                if (p <= (1 << (len/2 + 1)))
-                {
-                    uint32_t pp = (1 << len)/p;
-                    while (j <= pp)
-                        j *= p;
-                }
-                tmp2 *= j;
-                if (tmp2.size() > 8190)
-                {
-                    if (tmp == 0)
-                        tmp = tmp2;
-                    else
-                        tmp *= tmp2;
-                    tmp2 = 1;
-                }
-            }
-        if (tmp == 0)
-            tmp = std::move(tmp2);
-        else
-            tmp *= tmp2;
-        len = tmp.bitlen();
-        int W;
-        for (W = 2; W < 16 && (14 << (W - 2)) + len/0.69*(7 + 7/(W + 1.0)) >(14 << (W - 1)) + len/0.69*(7 + 7/(W + 2.0)); W++);
-        std::vector<int16_t> naf_w;
-        get_NAF_W(W, tmp, naf_w);
-        GWState gwstate;
-        gwstate.setup(*_b_cofactor);
-        GWArithmetic gw(gwstate);
-        for (j = 0; true; j++)
-        {
-            double timer = getHighResTimer();
-            {
-                EdwardsArithmetic ed(gw);
-                GWNum ed_d(gw);
-                EdPoint P = ed.gen_curve(*(int *)&timer, &ed_d);
-                ed.mul(P, W, naf_w, P);
-                if (!ed.on_curve(P, ed_d))
-                {
-                    gwstate.done();
-                    gwstate.next_fft_count++;
-                    gwstate.setup(*_b_cofactor);
-                }
-                tmp = gcd(*P.X, *_b_cofactor);
-            }
-            if (tmp != 1)
-            {
-                GWState rgwstate;
-                rgwstate.setup(tmp);
-                GWArithmetic rgw(rgwstate);
-                GWNum x(rgw);
-                x = 3;
-                rgw.setmulbyconst(3);
-                len = tmp.bitlen() - 1;
-                for (i = 1; i <= len; i++)
-                    rgw.mul(x, x, x, tmp.bit(len - i) ? GWMUL_MULBYCONST : 0);
-                if (x == 3)
-                {
-                    add_factor(tmp, 1);
-                    *_b_cofactor /= tmp;
-                    gwstate.done();
-                    gwstate.setup(*_b_cofactor);
-                    GWNum y(gw);
-                    y = 3;
-                    gw.setmulbyconst(3);
-                    len = _b_cofactor->bitlen() - 1;
-                    for (i = 1; i <= len; i++)
-                        gw.mul(y, y, y, _b_cofactor->bit(len - i) ? GWMUL_MULBYCONST : 0);
-                    if (y == 3)
-                    {
-                        add_factor(*_b_cofactor, 1);
-                        _b_cofactor.reset();
-                        break;
-                    }
-                }
-            }
-        }
-    }*/
 }
 
 class Expr
@@ -1191,7 +1075,7 @@ void InputNum::process(arithmetic::Giant& gd, bool factored)
         }
         if (gd > 1)
         {
-            GWASSERT(_gb%gd == 0);
+            RUNASSERT(_gb%gd == 0);
             _gb /= gd;
         }
         if (n == 0)
@@ -1307,75 +1191,73 @@ std::string InputNum::build_text(int max_len)
     return res;
 }
 
-void InputNum::setup(GWState& state)
+void InputNum::setup(ModelState* state)
 {
     if (_type == GENERIC)
     {
-        state.setup(_gb);
+        state->setup(_gb);
     }
     else if (_type != KBNC)
     {
-        state.setup((_gk*_gb + _c)/_gf);
+        state->setup((_gk*_gb + _c)/_gf);
     }
-    else if (_algebraic_type != ALGEBRAIC_SIMPLE && b() != 0 && !state.force_mod_type)
+    else if (_algebraic_type != ALGEBRAIC_SIMPLE && b() != 0 && !state->arithmetic()->force_mod_type)
     {
+        Giant known_factors;
         if (_algebraic_type == ALGEBRAIC_CYCLOTOMIC)
         {
             uint32_t k = (uint32_t)abs(_algebraic_k);
-            state.known_factors = (k*power(_gb, _n) + (_algebraic_k < 0 ? 1 : -1))*_gf;
-            state.setup(k*k*k, b(), 3*_n, _algebraic_k < 0 ? 1 : -1);
+            known_factors = (k*power(_gb, _n) + (_algebraic_k < 0 ? 1 : -1))*_gf;
+            state->setup(k*k*k, b(), 3*_n, _algebraic_k < 0 ? 1 : -1, std::move(known_factors));
         }
         if (_algebraic_type == ALGEBRAIC_QUAD)
         {
             Giant x = (-_algebraic_k)*power(_gb, _n);
             x <<= 1;
-            state.known_factors = (value() + x)*_gf;
+            known_factors = (value() + x)*_gf;
             uint64_t k_squared = (uint64_t)(_algebraic_k*_algebraic_k);
             if (k_squared%2 == 0)
-                state.setup(k_squared*k_squared/4, b(), 4*_n, 1);
+                state->setup(k_squared*k_squared/4, b(), 4*_n, 1, std::move(known_factors));
             else if (b()%4 == 0)
-                state.setup(k_squared*k_squared*b()/4, b(), 4*_n - 1, 1);
+                state->setup(k_squared*k_squared*b()/4, b(), 4*_n - 1, 1, std::move(known_factors));
             else
-                state.setup(k_squared*k_squared*b()*b()/4, b(), 4*_n - 2, 1);
+                state->setup(k_squared*k_squared*b()*b()/4, b(), 4*_n - 2, 1, std::move(known_factors));
         }
         if (_algebraic_type == ALGEBRAIC_HEX)
         {
             Giant x = (-_algebraic_k)*power(_gb, _n);
             Giant val = value() + x;
-            state.known_factors = (val + std::move(x))*val*_gf;
+            known_factors = (val + std::move(x))*val*_gf;
             uint64_t k_squared = (uint64_t)(_algebraic_k*_algebraic_k);
             if (k_squared%3 == 0)
-                state.setup(k_squared*k_squared*k_squared/27, b(), 6*_n, 1);
+                state->setup(k_squared*k_squared*k_squared/27, b(), 6*_n, 1, std::move(known_factors));
             else
-                state.setup(k_squared*k_squared*k_squared*b()*b()*b()/27, b(), 6*_n - 3, 1);
+                state->setup(k_squared*k_squared*k_squared*b()*b()*b()/27, b(), 6*_n - 3, 1, std::move(known_factors));
         }
-        if (*state.N%3417905339UL != fingerprint())
+        if (state->N()%3417905339UL != fingerprint())
             throw ArithmeticException();
-        if (state.gwdata()->GENERAL_MOD || state.gwdata()->GENERAL_MMGW_MOD)
+        if (!state->is_fast_reduction())
         {
-            state.done();
-            state.known_factors = 1;
+            state->done();
             _algebraic_type = ALGEBRAIC_SIMPLE;
             _algebraic_k = 0;
             setup(state);
         }
         return;
     }
-    else if (k() != 0 && b() != 0 && std::abs(_c) < (1ULL << 30)  && (_gf == 1 || !state.force_mod_type))
+    else if (k() != 0 && b() != 0 && std::abs(_c) < (1ULL << 30)  && (_gf == 1 || !state->arithmetic()->force_mod_type))
     {
-        state.known_factors = _gf;
-        state.setup(k(), b(), _n, _c);
+        state->setup(k(), b(), _n, _c, _gf);
         if (_gf != 1)
         {
-            if (state.gwdata()->GENERAL_MOD || state.gwdata()->GENERAL_MMGW_MOD)
+            if (!state->is_fast_reduction())
             {
-                state.done();
-                state.known_factors = 1;
-                state.setup((_gk*power(_gb, _n) + _c)/_gf);
+                state->done();
+                state->setup((_gk*power(_gb, _n) + _c)/_gf);
             }
             else
             {
-                if (*state.N%3417905339UL != fingerprint())
+                if (state->N()%3417905339UL != fingerprint())
                     throw ArithmeticException();
                 return;
             }
@@ -1383,9 +1265,9 @@ void InputNum::setup(GWState& state)
     }
     else
     {
-        state.setup((_gk*power(_gb, _n) + _c)/_gf);
+        state->setup((_gk*power(_gb, _n) + _c)/_gf);
     }
-    if (state.fingerprint != fingerprint())
+    if (state->fingerprint() != fingerprint())
         throw ArithmeticException();
 }
 

@@ -1,7 +1,7 @@
 
 #include <string.h>
 #include <stdlib.h>
-#include "gwnum.h"
+#include "giants.h"
 #include "group.h"
 #include "integer.h"
 

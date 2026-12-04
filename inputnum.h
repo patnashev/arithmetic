@@ -47,7 +47,7 @@ public:
     bool read(File& file);
     void write(File& file);
     ParseResult parse(const std::string& s, bool c_required = true);
-    void setup(arithmetic::GWState& state);
+    void setup(arithmetic::ModelState* state);
     void print_info();
 
     //deprecated
