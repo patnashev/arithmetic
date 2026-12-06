@@ -10,9 +10,6 @@ namespace arithmetic
     {
         friend class LucasV;
     public:
-        using Element = LucasV;
-
-    public:
         LucasVArithmetic(bool negativeQ = false) : _model(nullptr), _negativeQ(negativeQ) { }
         LucasVArithmetic(ModelArithmetic* model, bool negativeQ = false) : _model(model), _negativeQ(negativeQ) { }
         virtual ~LucasVArithmetic() { }
@@ -41,9 +38,6 @@ namespace arithmetic
     class LucasV : public DifferentialGroupElement<LucasVArithmetic, LucasV>
     {
         friend class LucasVArithmetic;
-    public:
-        using Arithmetic = LucasVArithmetic;
-
     public:
         LucasV(LucasVArithmetic& arithmetic) : DifferentialGroupElement<LucasVArithmetic, LucasV>(arithmetic), _V(new NumModel(arithmetic.model()))
         {
@@ -110,7 +104,6 @@ namespace arithmetic
     {
         friend class LucasUV;
     public:
-        using Element = LucasUV;
         static const int LUCASADD_OPTIMIZE = 0x100000;
         static const int LUCASADD_NEGATIVE = 0x200000;
 
@@ -200,9 +193,6 @@ namespace arithmetic
     class LucasUV : public GroupElement<LucasUVArithmetic, LucasUV>
     {
         friend class LucasUVArithmetic;
-    public:
-        using Arithmetic = LucasUVArithmetic;
-
     public:
         LucasUV(LucasUVArithmetic& arithmetic) : GroupElement<LucasUVArithmetic, LucasUV>(arithmetic), _U(new NumModel(arithmetic.model())), _V(new NumModel(arithmetic.model())), _parity(false)
         {

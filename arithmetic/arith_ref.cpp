@@ -24,24 +24,30 @@ namespace arithmetic
 
     void GMPModelState::setup(uint64_t k, uint64_t b, uint64_t n, int64_t c)
     {
-        Giant tmp;
-        tmp.arithmetic().init((uint32_t*)&k, 2, tmp);
-        tmp = tmp*power((Giant() = (uint32_t)b), (uint32_t)n) + c;
-        _N.reset(new Giant(std::move(tmp)));
-        _fingerprint = *_N%3417905339UL;
-        if (!_known_factors.empty() && _known_factors > 1 && *_N%_known_factors != 0)
-            throw ArithmeticException();
-        if (!_known_factors.empty() && _known_factors > 1)
-            *_N /= _known_factors;
+        Giant g;
+        g.arithmetic().init((uint32_t*)&k, 2, g);
+        g = g*power((Giant() = (uint32_t)b), (uint32_t)n) + c;
+
+        if (!_factor.empty() && _factor > 1)
+        {
+            if (g%_factor != 0)
+            {
+                done();
+                throw ArithmeticException();
+            }
+            g /= _factor;
+        }
+
+        _N.reset(new Giant(std::move(g)));
+        _fingerprint = N()%3417905339UL;
         _description = "GMP multiplication";
         _transform_length = 0;
     }
 
     void GMPModelState::setup(const Giant& g)
     {
-        _N.reset(new Giant());
-        *_N = g;
-        _fingerprint = *_N%3417905339UL;
+        _N.reset(new Giant(g));
+        _fingerprint = N()%3417905339UL;
         _description = "GMP multiplication";
         _transform_length = 0;
     }

@@ -82,10 +82,7 @@ namespace arithmetic
         void setup(int bitlen);
         virtual void done() override;
 
-        virtual bool is_fast_reduction() override { return !(handle.GENERAL_MOD || handle.GENERAL_MMGW_MOD); }
         virtual bool is_near_transform_limit(double pct) override { return gwnear_fft_limit(gwdata(), pct) == TRUE; }
-
-        virtual void mod(arithmetic::Giant& a, arithmetic::Giant& res) override;
 
         virtual double ops() override;
         virtual void set_error_check(bool error_check) override;
@@ -100,6 +97,7 @@ namespace arithmetic
         virtual ModelArithmetic* create_careful_arithmetic();
 
         gwhandle* gwdata() { return &handle; }
+        void mod(arithmetic::Giant& res);
 
         gwhandle handle;
         std::unique_ptr<GiantsArithmetic> giants;
@@ -110,6 +108,7 @@ namespace arithmetic
 
     class GWArithmetic : public ModelArithmetic
     {
+        friend class PolyMult;
     protected:
         GWArithmetic(GWState* state, CarefulGWArithmetic *careful) : ModelArithmetic(state), _careful(careful) { }
     public:

@@ -143,24 +143,38 @@ namespace arithmetic
     {
         if (k >= (1ULL << 51) || b >= (1ULL << 32) || n >= (1ULL << 32) || std::abs(c) >= (1ULL << 30))
             throw ArithmeticException();
-        Giant tmp;
-        tmp.arithmetic().init((uint32_t*)&k, 2, tmp);
-        tmp = tmp*power((Giant() = (uint32_t)b), (uint32_t)n) + c;
+        Giant g;
+        g.arithmetic().init((uint32_t*)&k, 2, g);
+        g = g*power((Giant() = (uint32_t)b), (uint32_t)n) + c;
+
         init();
         if (gwsetup(gwdata(), (double)k, (uint32_t)b, (uint32_t)n, (int32_t)c))
             throw ArithmeticException();
+        if (!_factor.empty() && _factor > 1)
+        {
+            if (g%_factor != 0)
+            {
+                done();
+                throw ArithmeticException();
+            }
+            g /= _factor;
+            if (gwdata()->GENERAL_MOD || gwdata()->GENERAL_MMGW_MOD)
+            {
+                done();
+                setup(g);
+                return;
+            }
+        }
+
         bit_length = (int)gwdata()->bit_length;
         if (gwdata()->GENERAL_MOD)
             bit_length /= 2;
         giants.reset(GWGiantsArithmetic::alloc_gwgiants(gwdata(), (bit_length >> 5) + 10));
-        _N.reset(new Giant(std::move(tmp)));
         if (gwdata()->GENERAL_MOD)
-            bit_length = _N->bitlen();
-        _fingerprint = *_N%3417905339UL;
-        if (!_known_factors.empty() && _known_factors > 1 && *_N%_known_factors != 0)
-            throw ArithmeticException();
-        if (!_known_factors.empty() && _known_factors > 1)
-            *_N /= _known_factors;
+            bit_length = g.bitlen();
+
+        _N.reset(new Giant(std::move(g)));
+        _fingerprint = N()%3417905339UL;
         char buf[200];
         gwfft_description(gwdata(), buf);
         _description = buf;
@@ -169,22 +183,21 @@ namespace arithmetic
 
     void GWState::setup(const Giant& g)
     {
+        DBGASSERT(_factor.empty() || _factor == 1);
+
         init();
         if (gwsetup_general_mod(gwdata(), g.data(), g.size()))
             throw ArithmeticException();
+
         bit_length = (int)gwdata()->bit_length;
         if (gwdata()->GENERAL_MOD)
             bit_length /= 2;
         giants.reset(GWGiantsArithmetic::alloc_gwgiants(gwdata(), (bit_length >> 5) + 10));
-        _N.reset(new Giant());
-        *_N = g;
         if (gwdata()->GENERAL_MOD)
-            bit_length = _N->bitlen();
+            bit_length = g.bitlen();
+
+        _N.reset(new Giant(g));
         _fingerprint = *_N%3417905339UL;
-        if (!_known_factors.empty() && _known_factors > 1 && *_N%_known_factors != 0)
-            throw ArithmeticException();
-        if (!_known_factors.empty() && _known_factors > 1)
-            *_N /= _known_factors;
         char buf[200];
         gwfft_description(gwdata(), buf);
         _description = buf;
@@ -212,12 +225,10 @@ namespace arithmetic
         gwclone(&state->handle, &handle);
         state->bit_length = bit_length;
         state->giants.reset(GWGiantsArithmetic::alloc_gwgiants(state->gwdata(), giants->capacity()));
-        state->_N.reset(new Giant());
-        *state->_N = N();
+        state->_N.reset(new Giant(N()));
         state->_fingerprint = _fingerprint;
         state->_description = _description;
         state->_transform_length = _transform_length;
-        state->mod_gwstate.reset();
         return this;
     }
 
@@ -233,8 +244,11 @@ namespace arithmetic
         convert_factor = NULL;
     }
 
-    void GWState::mod(arithmetic::Giant& a, arithmetic::Giant& res)
+    void GWState::mod(arithmetic::Giant& res)
     {
+        if (_factor.empty() || _factor == 1 || res < N())
+            return;
+
         if (!mod_gwstate)
         {
             int thread_count = arithmetic()->thread_count;
@@ -247,19 +261,15 @@ namespace arithmetic
                 mod_gwstate->setup(square(N()));
             else
                 mod_gwstate->setup(N());
+            mod_gwstate->_factor = _factor/mod_gwstate->N() + 1;
             _arithmetic->force_mod_type = mod_type;
             arithmetic()->thread_count = thread_count;
         }
 
         GWArithmetic gw(mod_gwstate.get());
         NumModel X(&gw);
-        if (_known_factors > N())
-        {
-            mod_gwstate->mod(a, res);
-            X = res;
-        }
-        else
-            X = a;
+        mod_gwstate->mod(res); // recursive mod
+        X = res;
         gw.transform(X, X);
         res = X;
     }
@@ -397,6 +407,7 @@ namespace arithmetic
         if (gwtogiant(gwdata(), to_gwnum(a), &g) < 0)
             throw InvalidFFTDataException();
         res.arithmetic().init(res.data(), g.sign, res);
+        state().mod(res);
     }
 
     void GWArithmetic::serialize(const NumModel& a, std::vector<uint32_t>& res)

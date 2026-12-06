@@ -1234,34 +1234,10 @@ void InputNum::setup(ModelState* state)
             else
                 state->setup(k_squared*k_squared*k_squared*b()*b()*b()/27, b(), 6*_n - 3, 1, std::move(known_factors));
         }
-        if (state->N()%3417905339UL != fingerprint())
-            throw ArithmeticException();
-        if (!state->is_fast_reduction())
-        {
-            state->done();
-            _algebraic_type = ALGEBRAIC_SIMPLE;
-            _algebraic_k = 0;
-            setup(state);
-        }
-        return;
     }
-    else if (k() != 0 && b() != 0 && std::abs(_c) < (1ULL << 30)  && (_gf == 1 || !state->arithmetic()->force_mod_type))
+    else if (k() != 0 && b() != 0 && std::abs(_c) < (1ULL << 30) && (_gf == 1 || !state->arithmetic()->force_mod_type))
     {
         state->setup(k(), b(), _n, _c, _gf);
-        if (_gf != 1)
-        {
-            if (!state->is_fast_reduction())
-            {
-                state->done();
-                state->setup((_gk*power(_gb, _n) + _c)/_gf);
-            }
-            else
-            {
-                if (state->N()%3417905339UL != fingerprint())
-                    throw ArithmeticException();
-                return;
-            }
-        }
     }
     else
     {

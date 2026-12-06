@@ -123,16 +123,16 @@ namespace arithmetic
 
         virtual void setup(uint64_t k, uint64_t b, uint64_t n, int64_t c) = 0;
         template<class T>
-        void setup(uint64_t k, uint64_t b, uint64_t n, int64_t c, T&& known_factors)
+        void setup(uint64_t k, uint64_t b, uint64_t n, int64_t c, T&& factor)
         {
-            _known_factors = std::forward<T>(known_factors);
+            _factor = std::forward<T>(factor);
             setup(k, b, n, c);
         }
         virtual void setup(const Giant& g) = 0;
         virtual void done() // Can be reused for another setup()
         {
             _N.reset();
-            _known_factors.arithmetic().free(_known_factors);
+            _factor.arithmetic().free(_factor);
         }
 
         virtual bool is_valid() { return (bool)_N; }
@@ -140,12 +140,8 @@ namespace arithmetic
         uint32_t fingerprint() { return _fingerprint; }
         std::string description() { return _description; }
         int transform_length() { return _transform_length; }
-        virtual bool is_fast_reduction() { return false; }
         virtual bool is_near_transform_limit(double pct) { return false; }
-
-        Giant& known_factors() { return _known_factors; }
-        bool need_mod() { return !_known_factors.empty() && _known_factors > 1; }
-        virtual void mod(Giant& a, Giant& res) { res.arithmetic().mod(a, N(), res); }
+        virtual bool is_fast_conversion() { return false; }
 
         virtual double ops() { return 0; } // mul ops counter
         virtual void set_error_check(bool error_check) { }
@@ -166,7 +162,7 @@ namespace arithmetic
     protected:
         Arithmetic* _arithmetic;
         std::unique_ptr<Giant> _N;
-        Giant _known_factors;
+        Giant _factor;
 
         uint32_t _fingerprint;
         std::string _description;
@@ -180,9 +176,6 @@ namespace arithmetic
     class ModelArithmetic : public FieldArithmetic<NumModel>
     {
         friend class NumModel;
-    public:
-        using Element = NumModel;
-
     protected:
         ModelArithmetic(ModelState* state) : _state(state) { }
     public:
@@ -330,10 +323,6 @@ namespace arithmetic
     class NumModel : public FieldElement<ModelArithmetic, NumModel>
     {
         friend class ModelArithmetic;
-        friend class PolyMult;
-    public:
-        using Arithmetic = ModelArithmetic;
-
     protected:
         NumModel(ModelArithmetic* arithmetic, void* payload) : FieldElement<ModelArithmetic, NumModel>(*arithmetic), _payload(payload) { }
     public:
