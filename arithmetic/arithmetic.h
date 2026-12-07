@@ -14,7 +14,6 @@ namespace arithmetic
     class SerializedModel;
     class ModelState;
     class ModelArithmetic;
-    class ReliableModelArithmetic;
 
     class ModType
     {
@@ -120,6 +119,9 @@ namespace arithmetic
     public:
         Arithmetic* arithmetic() { return _arithmetic; }
         virtual ModelState* thread_safe_clone() { throw NotImplementedException(); }
+        virtual ModelArithmetic* create_arithmetic() = 0;
+        virtual ModelArithmetic* create_careful_arithmetic() { return create_arithmetic(); }
+        virtual ModelArithmetic* create_reliable_arithmetic() { return nullptr; }
 
         virtual void setup(uint64_t k, uint64_t b, uint64_t n, int64_t c) = 0;
         template<class T>
@@ -142,22 +144,15 @@ namespace arithmetic
         int transform_length() { return _transform_length; }
         virtual bool is_near_transform_limit(double pct) { return false; }
         virtual bool is_fast_conversion() { return false; }
-
         virtual double ops() { return 0; } // mul ops counter
-        virtual void set_error_check(bool error_check) { }
-        virtual bool had_suspect_ops() { return false; } // reset by set_error_check(true)
-        virtual void set_next_ops_carefully(int count) { }
 
+        virtual void set_next_ops_carefully(int count) { }
         virtual void set_const_addin(int32_t a) { _const_addin = a; _const_postaddin = 0; }
         virtual void set_const_mulby(int32_t a) { RUNASSERT(abs(a) <= _arithmetic->max_const_mulby); _const_mulby = a; }
         virtual void set_const_postaddin(int32_t a) { _const_postaddin = a; _const_addin = 0; }
         int32_t const_addin() { return _const_addin; }
         int32_t const_mulby() { return _const_mulby; }
         int32_t const_postaddin() { return _const_postaddin; }
-
-        virtual ModelArithmetic* create_arithmetic() = 0;
-        virtual ModelArithmetic* create_careful_arithmetic() { return create_arithmetic(); }
-        virtual ReliableModelArithmetic* create_reliable_arithmetic();
 
     protected:
         Arithmetic* _arithmetic;
@@ -246,54 +241,48 @@ namespace arithmetic
     };
 
     // Used by Task class
-    class ReliableModelArithmetic : public ModelArithmetic
+    class Reliable
     {
     public:
-        ReliableModelArithmetic(ModelState* state) : ModelArithmetic(state), _model(state->create_arithmetic()) { }
-        virtual ~ReliableModelArithmetic() { }
+        virtual void reset()
+        {
+            _op = 0;
+            _suspect_ops.clear();
+            _restart_flag = false;
+            _failure_flag = false;
+        }
+        virtual void check()
+        {
+        }
+        virtual void restart(int op = 0)
+        {
+            _op = op;
+            _restart_flag = false;
+        }
 
-        // Pass-through
+        int op() { return _op; }
+        const std::unordered_set<int>& suspect_ops() { return _suspect_ops; }
+        bool restart_flag() { return _restart_flag; }
+        bool failure_flag() { return _failure_flag; }
 
-        virtual ModelArithmetic* carefully() override { return _model->carefully(); }
-        virtual bool is_careful() override { return _model->is_careful(); }
+    protected:
+        int _op = 0;
+        std::unordered_set<int> _suspect_ops;
+        bool _restart_flag = false;
+        bool _failure_flag = false;
 
-        virtual void alloc(NumModel& a) override { _model->alloc(a); }
-        virtual void free(NumModel& a) override { _model->free(a); }
-        virtual void copy(const NumModel& a, NumModel& res) override { _model->copy(a, res); }
-        virtual void move(NumModel&& a, NumModel& res) override { _model->move(std::move(a), res); }
-        virtual void init(int32_t a, NumModel& res) override { _model->init(a, res); }
-        virtual void init(const std::string& a, NumModel& res) override { _model->init(a, res); }
-        virtual void init(const Giant& a, NumModel& res) override { _model->init(a, res); }
-        virtual void init(const SerializedModel& a, NumModel& res) override { _model->init(a, res); }
-        virtual std::string to_string(const NumModel& a) override { return _model->to_string(a); }
-        virtual void to_Giant(const NumModel& a, Giant& res) override { _model->to_Giant(a, res); }
-        virtual void serialize(const NumModel& a, std::vector<uint32_t>& res) override { _model->serialize(a, res); }
-        virtual void transform(NumModel& a, NumModel& res) override { _model->transform(a, res); }
-        virtual void transform_for_fma(NumModel& a, NumModel& res) override { _model->transform_for_fma(a, res); }
-        virtual void untransform(NumModel& a, NumModel& res) override { _model->untransform(a, res); }
-        virtual int cmp(const NumModel& a, const NumModel& b) override { return _model->cmp(a, b); }
-        virtual int cmp(const NumModel& a, int32_t b) override { return _model->cmp(a, b); }
-        virtual int cmp(const NumModel& a, const Giant& b) override { return _model->cmp(a, b); }
+    };
 
-        virtual void add(NumModel& a, NumModel& b, NumModel& res) override { _model->add(a, b, res); }
-        virtual void add(NumModel& a, int32_t b, NumModel& res) override { _model->add(a, b, res); }
-        virtual void add(NumModel& a, NumModel& b, NumModel& res, int options) override { _model->add(a, b, res, options); }
-        virtual void sub(NumModel& a, NumModel& b, NumModel& res) override { _model->sub(a, b, res); }
-        virtual void sub(NumModel& a, int32_t b, NumModel& res) override { _model->sub(a, b, res); }
-        virtual void sub(NumModel& a, NumModel& b, NumModel& res, int options) override { _model->sub(a, b, res, options); }
-        virtual void neg(NumModel& a, NumModel& res) override { _model->neg(a, res); }
-        virtual void mul(NumModel& a, int32_t b, NumModel& res) override { _model->mul(a, b, res); }
-
-        virtual void addsub(NumModel& a, NumModel& b, NumModel& res1, NumModel& res2, int options) override { _model->addsub(a, b, res1, res2, options); }
-
-        virtual void div(NumModel& a, NumModel& b, NumModel& res) override { _model->div(a, b, res); }
-        virtual void div(NumModel& a, int32_t b, NumModel& res) override { _model->div(a, b, res); }
-        virtual void gcd(NumModel& a, NumModel& b, NumModel& res) override { _model->gcd(a, b, res); }
-        virtual void inv(NumModel& a, NumModel& n, NumModel& res) override { _model->inv(a, n, res); }
-        virtual void inv(NumModel& a, NumModel& res) override { _model->inv(a, res); }
-        virtual void mod(NumModel& a, NumModel& b, NumModel& res) override { _model->mod(a, b, res); }
-
-        // Error checking
+    // A template for operation-level error check. Implementation in reliable.cpp
+    template<class T>
+    class ReliableModelArithmetic : public virtual T, public Reliable
+    {
+    public:
+        ReliableModelArithmetic() { }
+    public:
+        virtual void set_error_check(bool error_check) = 0;
+        virtual bool had_suspect_ops() = 0;
+        virtual void clear_errors() = 0;
 
         virtual void mul(NumModel& a, NumModel& b, NumModel& res, int options) override;
         virtual void addmul(NumModel& a, NumModel& b, NumModel& c, NumModel& res, int options) override;
@@ -302,23 +291,8 @@ namespace arithmetic
         virtual void mulsub(NumModel& a, NumModel& b, NumModel& c, NumModel& res, int options) override;
         virtual void mulmuladd(NumModel& a, NumModel& b, NumModel& c, NumModel& d, NumModel& res, int options) override;
         virtual void mulmulsub(NumModel& a, NumModel& b, NumModel& c, NumModel& d, NumModel& res, int options) override;
-
-        void reset();
-        void restart(int op = 0);
-
-        int op() { return _op; }
-        bool restart_flag() { return _restart_flag; }
-        bool failure_flag() { return _failure_flag; }
-        const std::unordered_set<int>& suspect_ops() { return _suspect_ops; }
-
-    protected:
-        std::unique_ptr<ModelArithmetic> _model;
-
-        int _op = 0;
-        std::unordered_set<int> _suspect_ops;
-        bool _restart_flag = false;
-        bool _failure_flag = false;
     };
+
 
     class NumModel : public FieldElement<ModelArithmetic, NumModel>
     {

@@ -75,6 +75,10 @@ namespace arithmetic
     public:
         ArithmeticGW* arithmetic() { return static_cast<ArithmeticGW*>(_arithmetic); }
         virtual ModelState* thread_safe_clone() override;
+        virtual ModelArithmetic* create_arithmetic();
+        virtual ModelArithmetic* create_careful_arithmetic();
+        virtual ModelArithmetic* create_reliable_arithmetic();
+
 
         void init();
         virtual void setup(uint64_t k, uint64_t b, uint64_t n, int64_t c) override;
@@ -83,18 +87,12 @@ namespace arithmetic
         virtual void done() override;
 
         virtual bool is_near_transform_limit(double pct) override { return gwnear_fft_limit(gwdata(), pct) == TRUE; }
-
         virtual double ops() override;
-        virtual void set_error_check(bool error_check) override;
-        virtual bool had_suspect_ops() override;
-        virtual void set_next_ops_carefully(int count) override;
 
+        virtual void set_next_ops_carefully(int count) override;
         virtual void set_const_addin(int32_t a) override { if (_const_addin == a) return; gwsetaddin(gwdata(), a); _const_addin = a; if (_const_postaddin) gwsetpostmulbyconstaddin(gwdata(), 0); _const_postaddin = 0; }
         virtual void set_const_mulby(int32_t a) override { if (gwdata()->mulbyconst == a) return; RUNASSERT(abs(a) <= _arithmetic->max_const_mulby); gwsetmulbyconst(gwdata(), a); _const_mulby = a; }
         virtual void set_const_postaddin(int32_t a) override { if (_const_postaddin == a) return; gwsetpostmulbyconstaddin(gwdata(), a); _const_postaddin = a; if (_const_addin) gwsetaddin(gwdata(), 0); _const_addin = 0; }
-
-        virtual ModelArithmetic* create_arithmetic();
-        virtual ModelArithmetic* create_careful_arithmetic();
 
         gwhandle* gwdata() { return &handle; }
         void mod(arithmetic::Giant& res);
@@ -103,7 +101,6 @@ namespace arithmetic
         std::unique_ptr<GiantsArithmetic> giants;
         int bit_length;
         std::unique_ptr<arithmetic::GWState> mod_gwstate;
-        double _max_roundoff = 0.4;
     };
 
     class GWArithmetic : public ModelArithmetic
@@ -199,6 +196,19 @@ namespace arithmetic
         virtual void mulmuladd(NumModel& a, NumModel& b, NumModel& c, NumModel& d, NumModel& res, int options) override;
         virtual void mulmulsub(NumModel& a, NumModel& b, NumModel& c, NumModel& d, NumModel& res, int options) override;
     };
+
+    class ReliableGWArithmetic : public ReliableModelArithmetic<GWArithmetic>
+    {
+    public:
+        ReliableGWArithmetic(GWState* state) : GWArithmetic(state) { }
+
+        virtual void set_error_check(bool error_check) override;
+        virtual bool had_suspect_ops() override;
+        virtual void clear_errors() override;
+
+        double _max_roundoff = 0.4;
+    };
+
 
     /*class GWNumWrapper : public GWNum
     {

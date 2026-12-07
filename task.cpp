@@ -27,7 +27,7 @@ int Task::MULS_PER_STATE_UPDATE = 20000;
 int Task::DISK_WRITE_TIME = 300;
 int Task::PROGRESS_TIME = 10;
 
-void Task::init(arithmetic::ModelState* model_state, File* file, TaskState* state, Logging* logging, int iterations)
+void Task::init(ModelState* model_state, File* file, TaskState* state, Logging* logging, int iterations)
 {
     _model_state = model_state;
     _iterations = iterations;
@@ -43,8 +43,8 @@ void Task::init(arithmetic::ModelState* model_state, File* file, TaskState* stat
 
 void Task::run()
 {
-    ReliableModelArithmetic* reliable;
-    std::unique_ptr<arithmetic::ModelArithmetic> arithmetics[2];
+    Reliable* reliable;
+    std::unique_ptr<ModelArithmetic> arithmetics[2];
 
     int setup_restart_count = 0;
     _restart_count = 0;
@@ -56,10 +56,12 @@ void Task::run()
         int i;
         for (i = 0; i < 2; )
         {
+            if (!arithmetics[i] && _error_check)
+                arithmetics[i].reset(_model_state->create_reliable_arithmetic());
             if (!arithmetics[i])
-                arithmetics[i].reset(_error_check ? _model_state->create_reliable_arithmetic() : _model_state->create_arithmetic());
+                arithmetics[i].reset(_model_state->create_arithmetic());
             _model = arithmetics[i].get();
-            reliable = dynamic_cast<ReliableModelArithmetic*>(_model);
+            reliable = dynamic_cast<Reliable*>(_model);
             try
             {
                 if (i == 0)
@@ -72,7 +74,7 @@ void Task::run()
             }
             catch (const TaskRestartException&)
             {
-                if (!reliable)
+                if (!_error_check)
                 {
                     release();
                     _model = nullptr;
@@ -150,9 +152,10 @@ void Task::run()
 
 void Task::check()
 {
-    if (_error_check)
+    Reliable* reliable = dynamic_cast<Reliable*>(_model);
+    if (reliable)
     {
-        ReliableModelArithmetic* reliable = dynamic_cast<ReliableModelArithmetic*>(_model);
+        reliable->check();
         if (reliable->restart_flag() || reliable->failure_flag())
             throw TaskRestartException();
     }
@@ -179,11 +182,9 @@ void Task::on_state()
         _logging->report_progress();
         _last_progress = std::chrono::system_clock::now();
     }
-    if (_error_check && _model != nullptr)
-    {
-        ReliableModelArithmetic* reliable = dynamic_cast<ReliableModelArithmetic*>(_model);
+    Reliable* reliable = dynamic_cast<Reliable*>(_model);
+    if (reliable)
         _restart_op = reliable->op();
-    }
     _logging->heartbeat();
 }
 
@@ -201,11 +202,9 @@ void Task::write_state()
 void Task::commit_setup()
 {
     check();
-    if (_error_check)
-    {
-        ReliableModelArithmetic* reliable = dynamic_cast<ReliableModelArithmetic*>(_model);
+    Reliable* reliable = dynamic_cast<Reliable*>(_model);
+    if (reliable)
         reliable->reset();
-    }
 }
 
 void InputTask::init(InputNum* input, arithmetic::ModelState* model_state, File* file, TaskState* state, Logging* logging, int iterations)

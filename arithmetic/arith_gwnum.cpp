@@ -7,6 +7,8 @@
 #include <gmp.h>
 #endif
 
+#include "reliable.cpp"
+
 gwnum convert_factor = NULL;
 
 namespace arithmetic
@@ -89,6 +91,21 @@ namespace arithmetic
     ModelState* ArithmeticGW::create_state()
     {
         return new GWState(this);
+    }
+
+    ModelArithmetic* GWState::create_arithmetic()
+    {
+        return new GWArithmetic(this);
+    }
+
+    ModelArithmetic* GWState::create_careful_arithmetic()
+    {
+        return new CarefulGWArithmetic(this);
+    }
+
+    ModelArithmetic* GWState::create_reliable_arithmetic()
+    {
+        return new ReliableGWArithmetic(this);
     }
 
     void GWState::init()
@@ -279,31 +296,24 @@ namespace arithmetic
         return (double)gw_get_fft_count(gwdata())*(gwdata()->GENERAL_MMGW_MOD ? 1.0/7.5 : gwdata()->GENERAL_MOD ? 1.0/6 : 1.0/2);
     }
 
-    void GWState::set_error_check(bool error_check)
-    {
-        if (error_check)
-            gw_clear_maxerr(gwdata());
-        gwerror_checking(gwdata(), error_check);
-    }
-
-    bool GWState::had_suspect_ops()
-    {
-        return gw_get_maxerr(gwdata()) > _max_roundoff;
-    }
-
     void GWState::set_next_ops_carefully(int count)
     {
         gwset_carefully_count(gwdata(), count);
     }
 
-    ModelArithmetic* GWState::create_arithmetic()
+    void ReliableGWArithmetic::set_error_check(bool error_check)
     {
-        return new GWArithmetic(this);
+        gwerror_checking(gwdata(), error_check);
     }
 
-    ModelArithmetic* GWState::create_careful_arithmetic()
+    bool ReliableGWArithmetic::had_suspect_ops()
     {
-        return new CarefulGWArithmetic(this);
+        return gw_get_maxerr(gwdata()) > _max_roundoff;
+    }
+
+    void ReliableGWArithmetic::clear_errors()
+    {
+        gw_clear_maxerr(gwdata());
     }
 
     GWArithmetic::GWArithmetic(GWState* state) : ModelArithmetic(state)

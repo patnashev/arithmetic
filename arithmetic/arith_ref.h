@@ -35,13 +35,12 @@ namespace arithmetic
 
     public:
         ArithmeticGMP* arithmetic() { return static_cast<ArithmeticGMP*>(_arithmetic); }
+        virtual ModelArithmetic* create_arithmetic();
 
         virtual void setup(uint64_t k, uint64_t b, uint64_t n, int64_t c) override;
         virtual void setup(const Giant& g) override;
 
         virtual double ops() override { return _op_count; }
-
-        virtual ModelArithmetic* create_arithmetic();
 
     protected:
         GMPArithmetic _gmp;
