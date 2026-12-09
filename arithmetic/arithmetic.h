@@ -3,6 +3,7 @@
 #include <memory>
 #include <vector>
 #include <unordered_set>
+#include <climits>
 
 #include "exception.h"
 #include "field.h"
